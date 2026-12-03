@@ -66,7 +66,7 @@ def test_build_deployments_filters_by_name():
 
 
 @pytest.mark.parametrize('job,expected', [
-    ('tg-crawl', ['8510841974']), ('tg-join-crawl', ['8510841974']),
+    ('tg-crawl', ['8510841974']),
     ('apply-similar', ['a', 'b']), ('tg-channels', ['a', 'b'])])
 def test_shared_crawlers_run_once_but_candidate_jobs_fan_out(monkeypatch, job, expected):
     from unittest.mock import AsyncMock, MagicMock
@@ -78,3 +78,17 @@ def test_shared_crawlers_run_once_but_candidate_jobs_fan_out(monkeypatch, job, e
     monkeypatch.setattr(flows, 'run_target', task)
     asyncio.run(flows.dispatch.fn(job))
     assert [call.args[1] for call in task.with_options.return_value.submit.call_args_list] == expected
+
+def test_group_auto_join_job_is_not_scheduled():
+    from orchestration.flows import JOBS_BY_NAME
+    assert 'tg-join-crawl' not in JOBS_BY_NAME
+
+
+def test_group_crawler_cannot_join_chats():
+    import ast
+    from pathlib import Path
+    source = Path(__file__).resolve().parents[1] / 'services' / 'tg_crawler_groups.py'
+    tree = ast.parse(source.read_text(encoding='utf-8'))
+    assert not any(isinstance(node, ast.Attribute) and node.attr in {
+        'JoinChannelRequest', 'ImportChatInviteRequest', 'join_chat'
+    } for node in ast.walk(tree))

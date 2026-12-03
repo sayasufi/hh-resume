@@ -1,10 +1,5 @@
-"""
-services/tg_crawler_groups.py — краулер групп-чатов (Фаза 2).
-Аккаунт-краулер 8510841974 (@fffgergerg) ВСТУПАЕТ в группы-чаты каталога (постепенно,
-JOIN_N/прогон — вступление флудит, аккаунт новый) и читает их Telethon'ом (joined → entity
-в диалогах → без резолва → без флуда). Вакансии → tg_vacancies, контакт = АВТОР поста (ему в ЛС).
-Дедуп seen_keys('tg_crawl') (общий с broadcast-краулером). Env: JOIN_N, CRAWL_MAX.
-Запуск: python /app/services/tg_crawler_groups.py
+"""Read vacancy posts from groups already present in the service account.
+Never join groups automatically. Deduplication is shared with the channel crawler.
 """
 import sys, os, re, json, asyncio
 from datetime import datetime, timezone, timedelta
@@ -12,14 +7,11 @@ sys.path.insert(0, "/app")
 from hh_applicant_tool.utils.telegram_proxy import telethon_proxy
 from hh_applicant_tool.storage import pgconn
 from hh_applicant_tool.ai import ChatOpenAI
-from telethon import TelegramClient, functions
+from telethon import TelegramClient
 from telethon.sessions import StringSession
 from telethon.tl.types import User
-from telethon.errors import FloodWaitError, UserAlreadyParticipantError
 
 CRAWLER = "8510841974"
-JOIN_PER_RUN = int(os.environ.get("JOIN_N", "5"))
-JOIN_DELAY = int(os.environ.get("JOIN_DELAY", "25"))
 FRESH_DAYS = 5
 POSTS_PER_CH = 60
 MAX_LLM = int(os.environ.get("CRAWL_MAX", "500"))
@@ -113,21 +105,6 @@ async def main():
     async for d in client.iter_dialogs():
         u=getattr(d.entity,"username",None)
         if u: joined[u.lower()]=d.entity
-    todo=[g for g in groups if g.lower() not in joined]
-    print(f"групп каталога: {len(groups)}, уже вступлено: {sum(1 for g in groups if g.lower() in joined)}, осталось вступить: {len(todo)}")
-    jn=0
-    for g in todo[:JOIN_PER_RUN]:
-        try:
-            ent=await client.get_entity(g)
-            await client(functions.channels.JoinChannelRequest(ent))
-            joined[g.lower()]=ent; jn+=1; print(f"  вступил в @{g}")
-        except UserAlreadyParticipantError:
-            try: joined[g.lower()]=await client.get_entity(g)
-            except Exception: pass
-        except FloodWaitError as e:
-            print(f"  !!! FLOOD {e.seconds}s на вступлении — стоп вступлений"); break
-        except Exception as ex: print(f"  x @{g}: {type(ex).__name__}")
-        await asyncio.sleep(JOIN_DELAY)
     seen=pgconn.seen_keys("tg_crawl")
     cutoff=datetime.now(timezone.utc)-timedelta(days=FRESH_DAYS)
     conn=pgconn.connect(); cur=conn.cursor()
@@ -166,8 +143,8 @@ async def main():
             if stored%25==0: conn.commit()
         await asyncio.sleep(0.5)
     conn.commit(); conn.close(); await client.disconnect()
-    try: pgconn.record_health("tg_crawl_groups",True,f"joined+={jn} scanned={scanned} stored={stored}","_global")
+    try: pgconn.record_health("tg_crawl_groups",True,f"scanned={scanned} stored={stored}","_global")
     except Exception: pass
-    print(f"группы: вступил +{jn}, в работе {sum(1 for g in groups if g.lower() in joined)}, оценено {scanned}, LLM {llm}, сохранено {stored}")
+    print(f"группы: в работе {sum(1 for g in groups if g.lower() in joined)}, оценено {scanned}, LLM {llm}, сохранено {stored}")
 
 if __name__=="__main__": asyncio.run(main())

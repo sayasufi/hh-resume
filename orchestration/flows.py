@@ -79,9 +79,7 @@ JOBS: list[dict] = [
     # центральный краулер вакансий (наш аккаунт-краулер) — broadcast-каналы через t.me/s, без флуда
     dict(name="tg-crawl",       command=["python", "/app/services/tg_crawler.py"],
          targets=["8510841974"], feature=None, cron="20 6-21/3 * * *", jitter=300, tags=["llm"], timeout=2400),
-    # вступление в чаты (постепенно, аккаунт-краулер новый) + краул групп — раз в день
-    dict(name="tg-join-crawl",  command=["python", "/app/services/tg_crawler_groups.py"],
-         targets=["8510841974"], feature=None, cron="35 7 * * *", jitter=600, tags=["llm"], timeout=2400),
+
 ]
 JOBS_BY_NAME: dict[str, dict] = {j["name"]: j for j in JOBS}
 
